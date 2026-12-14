@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c0e15">
+  <meta name="description" content="My EDC Thailand timetable for Phuket, December 18–20, 2026. All sets shown in Thailand time.">
+  <title>My lineup · EDC Thailand 2026</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="preload" href="assets/ubuntu-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="lineup.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.08 6.52 7.12.98-5.2 5.04 1.24 7.1L12 18.2l-6.24 3.44L7 14.54 1.8 9.5l7.12-.98Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="11" rx="1.5"/><rect x="14" y="9" width="7" height="12" rx="1.5"/><path d="M3 18h7M14 5h7"/></symbol>
+    <symbol id="rows" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8"/><path d="m17.5 3.5-9 9-.7 3.7 3.7-.7 9-9a2.12 2.12 0 0 0-3-3Z"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <header>
+    <img src="assets/night.webp" alt="" fetchpriority="high">
+    <h1 aria-label="EDC Thailand">
+      <svg class="wordmark" viewBox="0 0 168 64" fill="currentColor" aria-hidden="true">
+        <path fill-rule="evenodd" d="M55.7 40H16a13 13 0 0 0 21 5h17.52A28 28 0 1 1 55.7 40ZM16 31h24a13 13 0 0 0-24 0Z"/>
+        <path fill-rule="evenodd" d="M96 0h16v36a28 28 0 1 1-16-25.3ZM96 36a12 12 0 1 0-24 0 12 12 0 1 0 24 0Z"/>
+        <path d="M167.55 31h-16.64a12 12 0 1 0 0 10h16.64a28 28 0 1 1 0-10Z"/>
+      </svg>
+      Thailand
+    </h1>
+    <p>Phuket <span aria-hidden="true"></span> 18–20 December 2026</p>
+  </header>
+  <main>
+    <div class="controls">
+      <div class="toolbar">
+        <h2>My lineup</h2>
+        <div class="clock"><svg aria-hidden="true"><use href="#clock"/></svg><span>Phuket<span class="wide"> time</span></span> <time id="now"></time></div>
+        <button id="favorites" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg> Must-sees</button>
+        <label class="filter">
+          <span id="selection">All stages</span>
+          <svg aria-hidden="true"><use href="#down"/></svg>
+          <select aria-label="Filter by stage" id="stage"><option value="">All stages</option></select>
+        </label>
+      </div>
+      <div class="switches">
+        <nav aria-label="Festival day"></nav>
+        <div class="views" role="group" aria-label="Schedule view">
+          <button id="timeline" aria-pressed="true" aria-label="Timeline" title="Timeline"><svg aria-hidden="true"><use href="#grid"/></svg><span>Timeline</span></button>
+          <button id="list" aria-pressed="false" aria-label="List" title="List"><svg aria-hidden="true"><use href="#rows"/></svg><span>List</span></button>
+        </div>
+      </div>
+      <div id="columns"></div>
+    </div>
+    <noscript>Turn on JavaScript to view your lineup and add notes.</noscript>
+    <div id="schedule"></div>
+    <footer>
+      <span>Tap a set to add a personal note</span>
+      <span id="offline" role="status"></span>
+    </footer>
+  </main>
+  <template id="set">
+    <li>
+      <button class="set" aria-haspopup="dialog">
+        <span class="hours"><time></time><time></time></span>
+        <span class="rail" aria-hidden="true"></span>
+        <span class="details">
+          <span class="title"><span class="artist"></span><svg class="priority" role="img" aria-label="Must-see"><use href="#star"/></svg><span class="optional">Optional</span></span>
+          <span class="venue"></span>
+          <span class="overlap"></span>
+          <span class="status"></span>
+          <span class="memo"></span>
+        </span>
+        <svg class="edit" aria-hidden="true"><use href="#note"/></svg>
+      </button>
+    </li>
+  </template>
+  <dialog aria-labelledby="name">
+    <form>
+      <button id="cancel" type="button" aria-label="Close without saving"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <h2 id="name"></h2>
+      <p id="info"></p>
+      <div id="conflicts"></div>
+      <label class="check"><input type="checkbox" id="priority"> Must-see</label>
+      <label for="text">Personal note</label>
+      <textarea id="text" rows="4" placeholder="Where to meet, when to switch stages…"></textarea>
+      <p id="storage" role="status">Notes and changes stay in this browser</p>
+      <button class="save">Save changes</button>
+    </form>
+  </dialog>
+</body>
+</html>

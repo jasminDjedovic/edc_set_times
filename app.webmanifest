@@ -1,0 +1,9 @@
+{
+  "name": "My lineup · EDC Thailand 2026",
+  "short_name": "EDC Thailand",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#0c0e15",
+  "background_color": "#0c0e15",
+  "icons": [{"src":"assets/icon.png", "sizes":"192x192", "type":"image/png"}, {"src":"assets/icon-512.webp", "sizes":"512x512", "type":"image/webp"}]
+}
