@@ -13,9 +13,11 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="lineup.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="map.js"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="map-icon" viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.08 6.52 7.12.98-5.2 5.04 1.24 7.1L12 18.2l-6.24 3.44L7 14.54 1.8 9.5l7.12-.98Z"/></symbol>
     <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -39,9 +41,14 @@
   <main>
     <div class="controls">
       <div class="toolbar">
-        <h2>My lineup</h2>
+        <div class="scope" role="group" aria-label="Schedule">
+          <button id="mine" aria-pressed="true">My lineup</button>
+          <button id="full" aria-pressed="false">Full schedule</button>
+          <button id="map" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#map-icon"/></svg>Map</button>
+        </div>
         <div class="clock"><svg aria-hidden="true"><use href="#clock"/></svg><span>Phuket<span class="wide"> time</span></span> <time id="now"></time></div>
         <button id="favorites" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg> Must-sees</button>
+        <button id="live" aria-pressed="false" hidden>On now</button>
         <label class="filter">
           <span id="selection">All stages</span>
           <svg aria-hidden="true"><use href="#down"/></svg>
@@ -55,12 +62,12 @@
           <button id="list" aria-pressed="false" aria-label="List" title="List"><svg aria-hidden="true"><use href="#rows"/></svg><span>List</span></button>
         </div>
       </div>
-      <div id="columns"></div>
+      <div class="headings"><span id="key"></span><div id="columns"></div></div>
     </div>
     <noscript>Turn on JavaScript to view your lineup and add notes.</noscript>
     <div id="schedule"></div>
     <footer>
-      <span>Tap a set to add a personal note</span>
+      <span>Tap a set to edit your lineup or notes</span>
       <span id="offline" role="status"></span>
     </footer>
   </main>
@@ -72,6 +79,8 @@
         <span class="details">
           <span class="title"><span class="artist"></span><svg class="priority" role="img" aria-label="Must-see"><use href="#star"/></svg><span class="optional">Optional</span></span>
           <span class="venue"></span>
+          <span class="sound"></span>
+          <span class="badge"></span>
           <span class="overlap"></span>
           <span class="status"></span>
           <span class="memo"></span>
@@ -84,14 +93,38 @@
     <form>
       <button id="cancel" type="button" aria-label="Close without saving"><svg aria-hidden="true"><use href="#close"/></svg></button>
       <h2 id="name"></h2>
+      <p id="sound"></p>
       <p id="info"></p>
+      <button id="stage-map" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#map-icon"/></svg>View stage map</button>
+      <p id="revision"></p>
+      <div class="choices">
+        <label class="check"><input type="checkbox" id="picked"> In my lineup</label>
+        <label class="check"><input type="checkbox" id="priority"> Must-see</label>
+      </div>
       <div id="conflicts"></div>
-      <label class="check"><input type="checkbox" id="priority"> Must-see</label>
       <label for="text">Personal note</label>
       <textarea id="text" rows="4" placeholder="Where to meet, when to switch stages…"></textarea>
       <p id="storage" role="status">Notes and changes stay in this browser</p>
       <button class="save">Save changes</button>
     </form>
+  </dialog>
+  <dialog id="grounds" aria-labelledby="map-title">
+    <div class="map-bar">
+      <h2 id="map-title">Festival map</h2>
+      <button id="close-map" aria-label="Close map" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div id="map-window" tabindex="0" aria-label="Zoomable festival grounds">
+      <img id="map-image" alt="Rhythm Park festival grounds and stages" hidden referrerpolicy="no-referrer">
+    </div>
+    <div class="map-bar">
+      <button id="smaller" aria-label="Zoom out">−</button>
+      <button id="fit">Fit</button>
+      <button id="larger" aria-label="Zoom in">+</button>
+      <button id="choose-map">Use photo</button>
+      <input id="map-file" type="file" accept="image/*" hidden>
+    </div>
+    <p id="map-status" role="status"></p>
+    <button id="restore-map" hidden>Use festival map</button>
   </dialog>
 </body>
 </html>

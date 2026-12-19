@@ -1,7 +1,10 @@
 const $ = selector => document.querySelector(selector);
 const stages = $('#stage');
 const favorites = $('#favorites');
-const dialog = $('dialog');
+const liveFilter = $('#live');
+const main = $('main');
+const columns = $('#columns');
+const dialog = $('#name').closest('dialog');
 const timeZone = 'Asia/Bangkok';
 const clock = new Intl.DateTimeFormat('en-GB', {timeZone, hour: '2-digit', minute: '2-digit'});
 const weekday = new Intl.DateTimeFormat('en-GB', {timeZone, weekday: 'long'});
@@ -9,6 +12,7 @@ const dateLabel = new Intl.DateTimeFormat('en-GB', {timeZone, day: 'numeric', mo
 const minute = 60000;
 const halfHour = 30 * minute;
 const viewKey = 'edc-thailand:2026:view';
+const fullViewKey = 'edc-thailand:2026:full-view';
 
 function festivalTime(date, time) {
   return Date.parse(date + 'T' + time + ':00+07:00');
@@ -24,13 +28,14 @@ function loadPreferences(key) {
 
 const days = lineup.map(({date, sets}) => {
   const evening = festivalTime(date, '18:00');
-  const entries = sets.map(([artist, from, to, stage, priority]) => {
-    const key = 'edc-thailand:' + date + ':' + artist;
+  const entries = sets.map(([artist, from, to, stage, sound, priority, original]) => {
+    const key = 'edc-thailand:' + date + ':' + (original?.[0] ?? artist);
     const saved = loadPreferences(key);
     const start = festivalTime(date, from);
     const end = festivalTime(date, to) + (to < from ? 86400000 : 0);
     return {
-      artist, from, to, stage, priority, key, start, end,
+      artist, from, to, stage, sound, priority, key, start, end, original,
+      picked: saved?.picked ?? Boolean(priority),
       must: saved?.must ?? (priority === 'must'),
       note: saved?.note ?? '',
     };
@@ -53,19 +58,47 @@ function currentDay(now) {
 let automatic = currentDay(Date.now());
 let selected = automatic;
 let editing;
+let full = false;
 let timeline = loadPreferences(viewKey) !== 'list';
+let personalStage = '';
+
+function changeScope(showFull) {
+  if (full === showFull) return;
+  if (!full) personalStage = stages.value;
+  full = showFull;
+  stages.value = full ? '' : personalStage;
+  liveFilter.setAttribute('aria-pressed', 'false');
+  // Start the full schedule in List so all six stages fit on a phone.
+  timeline = full ? loadPreferences(fullViewKey) === 'timeline' : loadPreferences(viewKey) !== 'list';
+  main.classList.toggle('full', full);
+  $('#mine').setAttribute('aria-pressed', !full);
+  $('#full').setAttribute('aria-pressed', full);
+  favorites.hidden = full;
+  liveFilter.hidden = !full;
+  update();
+  focusSchedule();
+}
+
+$('#mine').onclick = () => changeScope(false);
+$('#full').onclick = () => changeScope(true);
 
 function changeView(useTimeline) {
   timeline = useTimeline;
   try {
-    localStorage.setItem(viewKey, JSON.stringify(timeline ? 'timeline' : 'list'));
+    localStorage.setItem(full ? fullViewKey : viewKey, JSON.stringify(timeline ? 'timeline' : 'list'));
   } catch { /* Switching views still works without browser storage. */ }
   update();
-  scrollToSchedule();
+  focusSchedule();
 }
 
-function scrollToSchedule() {
-  if ($('main').getBoundingClientRect().top < 0) window.scrollTo(0, $('main').offsetTop);
+function focusSchedule() {
+  const target = selected.section.querySelector(timeline ? '.now-line' : '.live:not([hidden])');
+  if (target) {
+    const top = $('.controls').offsetHeight + (timeline ? 110 : 12);
+    window.scrollBy(0, target.getBoundingClientRect().top - top);
+  } else if (main.getBoundingClientRect().top < 0) {
+    window.scrollTo(0, main.offsetTop);
+  }
 }
 
 $('#timeline').onclick = () => changeView(true);
@@ -82,14 +115,20 @@ function selectDay(day) {
 function edit(entry, day) {
   editing = entry;
   $('#name').textContent = entry.artist;
+  $('#sound').textContent = entry.sound;
   $('#info').textContent = day.name + ' ' + entry.from + '–' + entry.to + ' · ' + entry.stage;
+  $('#revision').textContent = entry.original
+    ? 'Originally ' + entry.original[0] + ' · ' + entry.original[1] + '–' + entry.original[2]
+    : '';
+  $('#picked').checked = entry.picked;
   const conflicts = $('#conflicts');
   conflicts.replaceChildren();
-  if (entry.clashes.length) {
+  const clashes = entry.clashes.filter(other => other.picked);
+  if (clashes.length) {
     const heading = document.createElement('h3');
     heading.textContent = 'Overlaps in your lineup';
     conflicts.append(heading);
-    for (const other of entry.clashes) {
+    for (const other of clashes) {
       const start = Math.max(entry.start, other.start);
       const end = Math.min(entry.end, other.end);
       const item = document.createElement('div');
@@ -109,10 +148,17 @@ function edit(entry, day) {
   dialog.showModal();
 }
 
+$('#priority').onchange = () => {
+  if ($('#priority').checked) $('#picked').checked = true;
+};
+$('#picked').onchange = () => {
+  if (!$('#picked').checked) $('#priority').checked = false;
+};
+
 $('#cancel').onclick = () => dialog.close();
 $('form').onsubmit = event => {
   event.preventDefault();
-  const changes = {note: $('#text').value.trim(), must: $('#priority').checked};
+  const changes = {picked: $('#picked').checked, note: $('#text').value.trim(), must: $('#priority').checked};
   try {
     localStorage.setItem(editing.key, JSON.stringify(changes));
   } catch {
@@ -134,6 +180,7 @@ function makeRow(entry, day) {
   row.dataset.stage = entry.stage;
   row.querySelector('.artist').textContent = entry.artist;
   row.querySelector('.venue').textContent = entry.stage;
+  row.querySelector('.sound').textContent = entry.sound;
   row.querySelector('button').setAttribute('aria-description', entry.stage);
   row.querySelector('button').onclick = () => edit(entry, day);
   entry.row = row;
@@ -145,20 +192,31 @@ for (const day of days) {
   tab.textContent = day.name.slice(0, 3) + ' ' + day.date.split(' ')[0];
   tab.setAttribute('aria-label', day.name + ' ' + day.date);
   tab.onclick = () => {
+    liveFilter.setAttribute('aria-pressed', 'false');
     selectDay(day);
     update();
-    scrollToSchedule();
+    focusSchedule();
   };
   $('nav').append(tab);
   day.tab = tab;
 
   const section = document.createElement('section');
   section.innerHTML = '<h3><span></span><time></time></h3>' +
-    '<div class="chart"><div class="axis" aria-hidden="true"></div><ol></ol></div>' +
+    '<div class="chart"><div class="axis" aria-hidden="true"></div><div class="tracks"><ol></ol></div></div>' +
     '<div class="empty" hidden><p></p><button>Show all sets</button></div>';
   section.querySelector('h3 span').textContent = day.name;
   section.querySelector('time').textContent = day.date;
+  const tracks = section.querySelector('.tracks');
+  tracks.onscroll = () => {
+    if (day === selected) columns.scrollLeft = tracks.scrollLeft;
+  };
   section.querySelector('.empty button').onclick = () => {
+    if (!full && !day.entries.some(e => e.picked)) {
+      selectDay(day);
+      changeScope(true);
+      return;
+    }
+    liveFilter.setAttribute('aria-pressed', 'false');
     favorites.setAttribute('aria-pressed', 'false');
     stages.value = '';
     update();
@@ -170,7 +228,7 @@ for (const day of days) {
   day.section = section;
 }
 
-const venues = new Set(days.flatMap(day => day.entries.map(entry => entry.stage)));
+const venues = ['Kinetic Field', 'Circuit Grounds', 'Neon Garden', 'Stereo Bloom', 'Bionic Jungle', 'Boombox Stage'];
 for (const venue of [...venues].sort()) stages.add(new Option(venue, venue));
 
 // Split only at actual start/end times. A three-way clash gets one stripe,
@@ -187,29 +245,30 @@ function overlaps(entries) {
 }
 
 function drawTimeline(day, visible, now) {
-  const header = $('#columns');
+  const key = $('#key');
   const chart = day.section.querySelector('.chart');
   const axis = chart.querySelector('.axis');
-  header.replaceChildren();
+  columns.replaceChildren();
+  key.textContent = '';
   axis.replaceChildren();
   if (!visible.length) return;
 
-  const lanes = [...new Set(visible.map(e => e.stage))].sort();
+  const lanes = venues.filter(stage => visible.some(e => e.stage === stage));
+  if (!full) lanes.sort();
   const start = Math.floor(Math.min(...visible.map(e => e.start)) / halfHour) * halfHour;
   const end = Math.ceil(Math.max(...visible.map(e => e.end)) / halfHour) * halfHour;
   const position = time => (time - start) / minute;
-  $('main').style.setProperty('--lanes', lanes.length);
+  main.style.setProperty('--lanes', lanes.length);
   chart.style.setProperty('--minutes', position(end));
-  const bands = overlaps(visible);
-  const key = document.createElement('span');
+  main.classList.toggle('wide-grid', full || lanes.length > 3);
+  const bands = overlaps(visible.filter(e => e.picked));
   key.textContent = bands.length ? 'Clash' : 'Time';
   key.classList.toggle('key', bands.length > 0);
-  header.append(key);
   for (const stage of lanes) {
     const label = document.createElement('span');
     label.textContent = stage;
     label.dataset.stage = stage;
-    header.append(label);
+    columns.append(label);
   }
   function mark(kind, time, label = '') {
     const line = document.createElement('span');
@@ -232,11 +291,12 @@ function drawTimeline(day, visible, now) {
     e.row.style.gridColumn = lanes.indexOf(e.stage) + 1;
     e.row.style.gridRow = (position(e.start) + 1) + ' / ' + (position(e.end) + 1);
   }
+  columns.scrollLeft = chart.querySelector('.tracks').scrollLeft;
 }
 
 function update() {
   const now = Date.now();
-  $('main').classList.toggle('timeline', timeline);
+  main.classList.toggle('timeline', timeline);
   $('#timeline').setAttribute('aria-pressed', timeline);
   $('#list').setAttribute('aria-pressed', !timeline);
   $('#now').textContent = clock.format(now);
@@ -245,26 +305,36 @@ function update() {
     if (selected === automatic) selectDay(nextDay);
     automatic = nextDay;
   }
-  const onlyMust = favorites.getAttribute('aria-pressed') === 'true';
+  const onlyMust = !full && favorites.getAttribute('aria-pressed') === 'true';
+  const onlyLive = full && liveFilter.getAttribute('aria-pressed') === 'true';
   $('#selection').textContent = stages.value || 'All stages';
   for (const day of days) {
-    const visible = day.entries.filter(e => (!onlyMust || e.must) && (!stages.value || stages.value === e.stage));
+    if (full && day !== selected) continue;
+    const visible = day.entries.filter(e => (full || e.picked) &&
+      (!onlyMust || e.must) && (!onlyLive || (e.start <= now && now < e.end)) &&
+      (!stages.value || stages.value === e.stage));
     day.section.querySelector('.chart').hidden = !visible.length;
-    if (timeline && day === selected) drawTimeline(day, visible, now);
     const empty = day.section.querySelector('.empty');
     empty.hidden = visible.length > 0;
-    empty.querySelector('p').textContent = (onlyMust ? 'No must-sees' : 'No sets') +
+    const noPicks = !full && !day.entries.some(e => e.picked);
+    empty.querySelector('button').textContent = noPicks ? 'Browse full schedule' : 'Clear filters';
+    empty.querySelector('p').textContent = (onlyLive ? 'Nothing playing now' : onlyMust ? 'No must-sees' : 'No sets') +
       (stages.value ? ' at ' + stages.value : '') + ' on ' + day.name;
     const next = visible.find(e => e.start > now);
     for (const e of day.entries) {
       const row = e.row;
       row.hidden = !visible.includes(e);
+      if (row.hidden) continue;
+      const badges = [];
+      if (full && e.picked && !e.must) badges.push('My lineup');
+      if (e.original) badges.push('Updated');
+      row.querySelector('.badge').textContent = badges.join(' · ');
       row.classList.toggle('first', visible[0] === e);
       row.classList.toggle('last', visible.at(-1) === e);
       row.querySelector('.priority').style.display = e.must ? '' : 'none';
       row.querySelector('.optional').hidden = e.priority !== 'optional' || e.must;
       row.querySelector('.memo').textContent = e.note;
-      const others = e.clashes.filter(other => visible.includes(other));
+      const others = full ? [] : e.clashes.filter(other => visible.includes(other));
       row.querySelector('.overlap').textContent = others.length ?
         'Overlaps ' + others.map(other => other.artist).join(', ') : '';
       row.classList.toggle('has-note', Boolean(e.note));
@@ -276,6 +346,7 @@ function update() {
       row.querySelector('.status').textContent = live ? 'On now' :
         upcoming ? 'In ' + minutes + ' min' : '';
     }
+    if (timeline && day === selected) drawTimeline(day, visible, now);
   }
 }
 
@@ -283,14 +354,27 @@ favorites.onclick = () => {
   favorites.setAttribute('aria-pressed', favorites.getAttribute('aria-pressed') !== 'true');
   update();
 };
-stages.onchange = update;
+liveFilter.onclick = () => {
+  const enable = liveFilter.getAttribute('aria-pressed') !== 'true';
+  if (enable) {
+    selectDay(currentDay(Date.now()));
+    stages.value = '';
+  }
+  liveFilter.setAttribute('aria-pressed', enable);
+  update();
+  focusSchedule();
+};
+stages.onchange = () => {
+  update();
+  focusSchedule();
+};
 selectDay(selected);
 update();
 // On a late arrival, bring the first current set into view without
 // jumping the page while someone is reading the rest of the plan.
-const playing = $('.selected .live');
+const playing = $('.selected .live:not([hidden])');
 if (playing && playing.getBoundingClientRect().bottom > window.innerHeight) {
-  playing.scrollIntoView({block: 'center'});
+  focusSchedule();
 }
 setInterval(update, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
@@ -298,6 +382,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) upda
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js')
     .then(() => navigator.serviceWorker.ready)
-    .then(() => { $('#offline').textContent = 'Available offline'; })
+    .then(() => { $('#offline').textContent = 'Schedule available offline'; })
     .catch(() => { $('#offline').textContent = 'Offline access unavailable'; });
 }
